@@ -17,7 +17,7 @@ button{border:0;border-radius:10px;padding:10px 13px;background:var(--accent);co
 input,select{width:100%;background:#0e172a;border:1px solid var(--line);border-radius:9px;padding:11px;color:var(--text);font:inherit}label{display:block;color:var(--muted);font-size:12px;margin:10px 0 5px}.field{flex:1;min-width:150px}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tabs{display:flex;gap:7px;flex-wrap:wrap}.tab{background:#202c45;color:var(--muted)}.tab.active{background:var(--accent);color:#071126}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px}.card{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
-.portrait{width:62px;height:62px;object-fit:cover;border-radius:12px;background:#10192b;border:1px solid var(--line)}.placeholder{display:grid;place-items:center;font-size:25px}
+.portrait{width:62px;height:62px;object-fit:cover;border-radius:12px;background:#10192b;border:1px solid var(--line);cursor:zoom-in}.fruit-row{display:grid;grid-template-columns:1fr;gap:7px;margin-top:9px;padding:10px;background:#111b30;border-radius:10px}.fruit-row select{min-width:0}.photo-view{max-width:min(94vw,1000px);max-height:86vh;object-fit:contain;display:block;margin:auto;border-radius:10px}.shareline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.placeholder{display:grid;place-items:center;font-size:25px}
 .tag{font-size:11px;padding:4px 8px;border-radius:99px;background:#34415d;color:#dce5ff}.tag.done{background:#174d43;color:#9df1d2}.tag.progress{background:#59491d;color:#ffe5a0}.tag.plan{background:#283d69;color:#c8d8ff}
 .slot{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.slot div{background:#111b30;border-radius:8px;padding:8px;font-size:12px;min-width:0;overflow-wrap:anywhere}.slot b{display:block;color:#aebeff;font-size:10px;margin-bottom:4px}
 .empty{padding:22px;text-align:center;color:var(--muted)}.hidden{display:none!important}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.toolbar>*{flex:1;min-width:140px}
@@ -80,6 +80,7 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
   <div id="monsterStatus" class="status" style="margin-top:8px"></div>
  </form>
 </dialog>
+<dialog id="photoViewer" style="width:min(1000px,calc(100% - 16px));background:#080d18"><div class="row between" style="margin-bottom:10px"><b>写真</b><button class="secondary" type="button" id="closePhoto">閉じる</button></div><img id="largePhoto" class="photo-view" alt="拡大写真"></dialog>
 <dialog id="settingsDialog" class="wide">
  <div class="row between"><b>接続設定</b><button class="secondary" id="closeSettings">閉じる</button></div>
  <p class="muted" style="font-size:12px">Project URLとPublishable keyを変更できます。</p>
@@ -90,7 +91,9 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
 </dialog>
 <script>
 const $=id=>document.getElementById(id);
-const CFG='monstrike-supabase-config-v1', LAST='monstrike-current-group-v1';
+const CFG='monstrike-supabase-config-v1', LAST='monstrike-current-group-v1', INVITE='monstrike-invite-code-';
+const FRUITS=['同族の絆・加撃','同族の絆・加命撃','同族の絆・加撃速','撃種の絆・加撃','撃種の絆・加命撃','撃種の絆・加撃速','戦型の絆・加撃','戦型の絆・加命撃','戦型の絆・加撃速','熱き友撃','速必殺','ケガ減り','将命削り','兵命削り','学び','荒稼ぎ','スコア稼ぎ','Sランク','スピクリ','毒がまん','一撃失心','ちび癒し','ハート強化','同族の絆・加命','撃種の絆・加命','戦型の絆・加命','同族の絆・加速','撃種の絆・加速','戦型の絆・加速'];
+const FRUIT_GRADES=['特級EL','特級L','特級M','特級','1級L','1級M','1級','2級L','2級M','2級'];
 let sb=null, groupId=localStorage.getItem(LAST)||null, members=[], monsters=[], activeMember='all', editingId=null, existingPhotoPath=null, selectedPhoto=null, channel=null, refreshTimer=null;
 const statusLabel={plan:'厳選予定',progress:'厳選中',done:'厳選完了'};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -129,7 +132,8 @@ async function loadGroup(){
  if(g.error||m.error||r.error){const e=g.error||m.error||r.error;setStatus('groupStatus',e.message,'error');if(e.code==='PGRST116')groupId=null;return}
  if(!g.data){groupId=null;localStorage.removeItem(LAST);setConnectedPanels(true);return}
  members=m.data||[];monsters=r.data||[];
- $('groupInfo').innerHTML=`<div><b>${esc(g.data.name)}</b></div><div class="muted" style="font-size:11px">グループID：${esc(groupId.slice(0,8))}…</div>`;
+ $('groupInfo').innerHTML=`<div class="shareline"><b>${esc(g.data.name)}</b><button class="secondary" id="shareInviteBtn" type="button">招待コードを共有</button></div><div class="muted" style="font-size:11px">グループID：${esc(groupId.slice(0,8))}…</div>`;
+ $('shareInviteBtn').onclick=shareInviteCode;
  $('memberCount').textContent=members.length;$('monsterCount').textContent=monsters.length;$('doneCount').textContent=monsters.filter(x=>x.status==='done').length;
  render();setConnectedPanels(true);setStatus('groupStatus','共有データを読み込みました。','ok');setupRealtime();
 }
@@ -147,7 +151,7 @@ $('createGroupBtn').onclick=async()=>{
  setStatus('choiceStatus','グループを作成しています…');
  const {data,error}=await sb.rpc('create_monster_group',{p_name:name,p_nickname:nickname,p_code:code});
  if(error){setStatus('choiceStatus',error.message,'error');return}
- groupId=data;localStorage.setItem(LAST,groupId);await loadGroup();
+ groupId=data;localStorage.setItem(LAST,groupId);localStorage.setItem(INVITE+groupId,code);await loadGroup();
  setStatus('groupStatus','グループを作成しました。招待コードを友達に共有してください。','ok');
 };
 $('joinGroupBtn').onclick=async()=>{
@@ -156,12 +160,25 @@ $('joinGroupBtn').onclick=async()=>{
  setStatus('choiceStatus','グループに参加しています…');
  const {data,error}=await sb.rpc('join_monster_group',{p_code:code,p_nickname:nickname});
  if(error){setStatus('choiceStatus',error.message,'error');return}
- groupId=data;localStorage.setItem(LAST,groupId);await loadGroup();
+ groupId=data;localStorage.setItem(LAST,groupId);localStorage.setItem(INVITE+groupId,code);await loadGroup();
 };
 $('changeGroupBtn').onclick=()=>{if(confirm('グループ選択画面に戻ります。登録データは削除されません。')){if(channel)sb.removeChannel(channel);channel=null;groupId=null;localStorage.removeItem(LAST);members=[];monsters=[];setConnectedPanels(true)}};
 function fruitUI(slots,current=[],target=[]){
- $('fruitFields').innerHTML='<b style="display:block;margin-top:15px">わくわくの実（現在 / 目標）</b>'+Array.from({length:slots},(_,i)=>`<div class="formgrid"><div><label>枠${i+1}・現在の実</label><input data-current="${i}" value="${esc(current[i]||'')}" placeholder="例：同族の絆・加撃L"></div><div><label>枠${i+1}・目標の実</label><input data-target="${i}" value="${esc(target[i]||'')}" placeholder="例：同族の絆・加撃L"></div></div>`).join('');
+ const saved=Array.from({length:slots},(_,i)=>current[i]||target[i]||'');
+ $('fruitFields').innerHTML='<b style="display:block;margin-top:15px">わくわくの実（各枠1つ選択）</b>'+Array.from({length:slots},(_,i)=>{
+  const old=saved[i]||'', match=old.match(/^(.*?)[（(](特級EL|特級L|特級M|特級|1級L|1級M|1級|2級L|2級M|2級)[）)]$/);
+  const oldType=match?match[1]:old.replace(/(?:EL|L|M)?$/,'').trim(), oldGrade=match?match[2]:(old.endsWith('EL')?'特級EL':old.endsWith('L')?'特級L':old.endsWith('M')?'特級M':'特級');
+  return `<div class="fruit-row"><b>枠${i+1}</b><label>実の種類</label><select data-fruit-type="${i}"><option value="">実を選択</option>${FRUITS.map(n=>`<option value="${esc(n)}" ${n===oldType?'selected':''}>${esc(n)}</option>`).join('')}</select><label>等級</label><select data-fruit-grade="${i}">${FRUIT_GRADES.map(n=>`<option value="${n}" ${n===oldGrade?'selected':''}>${n}</option>`).join('')}</select></div>`;
+ }).join('');
 }
+function fruitValues(slots){return Array.from({length:slots},(_,i)=>{const type=document.querySelector(`[data-fruit-type="${i}"]`)?.value||'',grade=document.querySelector(`[data-fruit-grade="${i}"]`)?.value||'特級';return type?`${type}（${grade}）`:'';});}
+async function shareInviteCode(){
+ let code=localStorage.getItem(INVITE+groupId)||'';
+ if(!code){code=(prompt('このグループを作成したときに設定した招待コードを入力してください。')||'').trim().toUpperCase();if(code.length<6){alert('招待コードは6文字以上で入力してください。');return}localStorage.setItem(INVITE+groupId,code)}
+ const message=`モンスト管理グループ「${document.querySelector('#groupInfo b')?.textContent||''}」への招待コード：${code}\nアプリ：https://monaka0086.github.io/monst-management/`;
+ try{if(navigator.share){await navigator.share({title:'モンスト管理グループへの招待',text:message})}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(message);alert('招待情報をコピーしました。友達に貼り付けて送ってね。')}else{prompt('この内容をコピーして友達に送ってね。',message)}}catch(e){if(e.name!=='AbortError')alert('共有できませんでした。招待コードを確認してもう一度試してください。')}
+}
+
 async function photoUrl(path){
  if(!path)return null;
  const {data,error}=await sb.storage.from('monster-photos').createSignedUrl(path,3600);
@@ -176,10 +193,11 @@ async function render(){
  const list=monsters.filter(x=>(activeMember==='all'||x.owner_member_id===activeMember)&&(!q||x.name.toLocaleLowerCase().includes(q))&&(f==='all'||x.status===f));
  const cards=await Promise.all(list.map(async x=>{
   const url=await photoUrl(x.photo_path);
-  return `<article class="card"><div class="row"><img class="portrait ${url?'':'hidden'}" src="${url||''}" alt=""><div class="portrait placeholder ${url?'hidden':''}">⚡</div><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="muted" style="font-size:11px;margin-top:3px">${esc(members.find(z=>z.id===x.owner_member_id)?.nickname||'')}</div><div style="margin-top:5px"><span class="tag ${x.status}">${statusLabel[x.status]}</span> <span class="tag">${x.slot_count}枠</span></div></div><button class="secondary" data-edit="${x.id}">編集</button></div><div class="slot">${Array.from({length:x.slot_count},(_,i)=>`<div><b>枠${i+1} · 現在</b>${esc(x.current_fruits?.[i]||'未設定')}<b style="margin-top:7px">目標</b>${esc(x.target_fruits?.[i]||'未設定')}</div>`).join('')}</div></article>`;
+  return `<article class="card"><div class="row"><img class="portrait ${url?'':'hidden'}" src="${url||''}" alt="${esc(x.name)}" data-photo="${esc(url||'')}"><div class="portrait placeholder ${url?'hidden':''}">⚡</div><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="muted" style="font-size:11px;margin-top:3px">${esc(members.find(z=>z.id===x.owner_member_id)?.nickname||'')}</div><div style="margin-top:5px"><span class="tag ${x.status}">${statusLabel[x.status]}</span> <span class="tag">${x.slot_count}枠</span></div></div><button class="secondary" data-edit="${x.id}">編集</button></div><div class="slot">${Array.from({length:x.slot_count},(_,i)=>`<div><b>枠${i+1}</b>${esc(x.current_fruits?.[i]||x.target_fruits?.[i]||'未設定')}</div>`).join('')}</div></article>`;
  }));
  $('cards').innerHTML=cards.join('')||'<div class="empty">登録されたモンスターはいません。<br>「個体を追加」から登録できます。</div>';
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openMonster(b.dataset.edit));
+ document.querySelectorAll('[data-photo]').forEach(img=>img.onclick=()=>{if(img.dataset.photo){$('largePhoto').src=img.dataset.photo;$('photoViewer').showModal()}});
  const names=[...new Set(monsters.map(x=>x.name))].sort((a,b)=>a.localeCompare(b,'ja'));
  $('overview').innerHTML=names.length?`<div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr><th style="text-align:left;padding:9px;border-bottom:1px solid var(--line)">モンスター</th>${members.map(m=>`<th style="padding:9px;border-bottom:1px solid var(--line)">${esc(m.nickname)}</th>`).join('')}</tr></thead><tbody>${names.map(n=>`<tr><td style="padding:9px;border-bottom:1px solid var(--line)">${esc(n)}</td>${members.map(m=>{const c=monsters.filter(x=>x.name===n&&x.owner_member_id===m.id).length;return `<td style="text-align:center;padding:9px;border-bottom:1px solid var(--line)">${c?`○ ${c}`:'—'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`:'<div class="empty">モンスターを登録すると所持状況を比較できます。</div>';
 }
@@ -198,7 +216,7 @@ $('photo').onchange=e=>{const file=e.target.files?.[0];if(!file)return;if(file.s
 $('monsterForm').onsubmit=async e=>{
  e.preventDefault();const btn=$('saveMonsterBtn');btn.disabled=true;setStatus('monsterStatus','保存しています…');
  try{
-  const slots=Number($('slotCount').value),current=Array.from({length:slots},(_,i)=>document.querySelector(`[data-current="${i}"]`)?.value.trim()||''),target=Array.from({length:slots},(_,i)=>document.querySelector(`[data-target="${i}"]`)?.value.trim()||'');
+  const slots=Number($('slotCount').value),current=fruitValues(slots),target=[...current];
   let photoPath=existingPhotoPath;
   if(selectedPhoto){
    const ext=selectedPhoto.type==='image/png'?'png':selectedPhoto.type==='image/webp'?'webp':selectedPhoto.type==='image/gif'?'gif':'jpg';
@@ -227,6 +245,8 @@ $('deleteMonster').onclick=async()=>{
  finally{$('deleteMonster').disabled=false}
 };
 $('search').oninput=render;$('filter').onchange=render;
+$('closePhoto').onclick=()=>$('photoViewer').close();
+$('photoViewer').onclick=e=>{if(e.target===$('photoViewer'))$('photoViewer').close()};
 $('settingsBtn').onclick=()=>{const c=config();$('projectUrl2').value=c.url||'';$('publishableKey2').value=c.key||'';$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();
 $('saveSettingsBtn').onclick=async()=>{
