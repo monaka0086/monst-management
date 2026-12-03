@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#10182b">
 <title>モンスト仲間管理</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 :root{--bg:#0b1020;--panel:#151d32;--panel2:#1d2942;--line:#2c3a58;--text:#f4f7ff;--muted:#aab6cf;--accent:#8aa7ff;--green:#42c99a;--yellow:#f4c75e;--red:#ff8585}
 *{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#111a32,#090d19 65%);color:var(--text);font:15px system-ui,-apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif}
@@ -17,7 +18,7 @@ button{border:0;border-radius:10px;padding:10px 13px;background:var(--accent);co
 input,select{width:100%;background:#0e172a;border:1px solid var(--line);border-radius:9px;padding:11px;color:var(--text);font:inherit}label{display:block;color:var(--muted);font-size:12px;margin:10px 0 5px}.field{flex:1;min-width:150px}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tabs{display:flex;gap:7px;flex-wrap:wrap}.tab{background:#202c45;color:var(--muted)}.tab.active{background:var(--accent);color:#071126}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px}.card{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px;min-width:0}
-.portrait{width:62px;height:62px;object-fit:cover;border-radius:12px;background:#10192b;border:1px solid var(--line)}.placeholder{display:grid;place-items:center;font-size:25px}
+.portrait{width:62px;height:62px;object-fit:cover;border-radius:12px;background:#10192b;border:1px solid var(--line);cursor:zoom-in}.fruit-row{display:grid;grid-template-columns:1fr;gap:7px;margin-top:9px;padding:10px;background:#111b30;border-radius:10px}.fruit-row select{min-width:0}.photo-view{max-width:min(94vw,1000px);max-height:86vh;object-fit:contain;display:block;margin:auto;border-radius:10px}.shareline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.placeholder{display:grid;place-items:center;font-size:25px}
 .tag{font-size:11px;padding:4px 8px;border-radius:99px;background:#34415d;color:#dce5ff}.tag.done{background:#174d43;color:#9df1d2}.tag.progress{background:#59491d;color:#ffe5a0}.tag.plan{background:#283d69;color:#c8d8ff}
 .slot{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}.slot div{background:#111b30;border-radius:8px;padding:8px;font-size:12px;min-width:0;overflow-wrap:anywhere}.slot b{display:block;color:#aebeff;font-size:10px;margin-bottom:4px}
 .empty{padding:22px;text-align:center;color:var(--muted)}.hidden{display:none!important}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.toolbar>*{flex:1;min-width:140px}
@@ -39,19 +40,19 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
 </section>
 <section class="panel hidden" id="groupPanel">
  <div class="row between"><div><b>グループ</b><div id="connectionLabel" class="muted" style="font-size:12px">接続中</div></div><button id="changeGroupBtn" class="secondary">グループ切替</button></div>
- <div id="groupInfo" style="margin-top:12px"></div><div class="row" style="margin-top:10px"><button id="shareInviteBtn" class="secondary">招待リンクを共有</button></div>
+ <div id="groupInfo" style="margin-top:12px"></div>
  <div class="stats" style="margin-top:13px"><div class="stat"><small>メンバー</small><b id="memberCount">0</b></div><div class="stat"><small>登録個体</small><b id="monsterCount">0</b></div><div class="stat"><small>厳選完了</small><b id="doneCount">0</b></div></div>
  <div id="groupStatus" class="status" style="margin-top:8px"></div>
 </section>
 <section class="panel hidden" id="groupChoice">
  <b>グループを作成・参加</b>
- <p class="muted" style="font-size:12px">招待リンクから参加する場合は、ニックネームだけ入力してください。</p>
+ <p class="muted" style="font-size:12px">友達と同じグループを使うには、作成した人が決めた招待コードを共有してください。</p>
  <div class="formgrid">
   <div><label>あなたのニックネーム</label><input id="nickname" maxlength="24" placeholder="例：しょうま"></div>
   <div><label>グループ名（新規作成時）</label><input id="newGroupName" maxlength="60" placeholder="例：いつものメンバー"></div>
  </div>
- <div id="inviteCodeField"><label>招待コード（通常参加の場合）</label><input id="inviteCode" maxlength="40" placeholder="例：MONST2026" autocomplete="off"></div><div id="inviteLinkNotice" class="notice hidden" style="margin-top:10px">招待リンクから参加できます。ニックネームだけ入力してください。</div>
- <div class="row" style="margin-top:12px"><button id="createGroupBtn">新しいグループを作る</button><button id="joinGroupBtn" class="secondary">グループに参加</button></div>
+ <label>招待コード（6文字以上・半角英数字推奨）</label><input id="inviteCode" maxlength="40" placeholder="例：MONST2026" autocomplete="off">
+ <div class="row" style="margin-top:12px"><button id="createGroupBtn">新しいグループを作る</button><button id="joinGroupBtn" class="secondary">招待コードで参加</button></div>
  <div id="choiceStatus" class="status" style="margin-top:9px"></div>
 </section>
 <section class="panel hidden" id="membersPanel">
@@ -73,14 +74,14 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
  <form id="monsterForm">
   <div class="row between"><b id="dialogTitle">モンスター個体を追加</b><button class="secondary" type="button" id="closeMonster">閉じる</button></div>
   <div class="formgrid"><div><label>所持メンバー</label><select id="owner" required></select></div><div><label>モンスター名</label><input id="monsterName" required maxlength="80" placeholder="例：マサムネ"></div></div>
-  <label>個体の写真（任意・5MBまで）</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><div id="photoHint" class="muted" style="font-size:11px">写真を選択するとクラウドに保存します。</div>
+  <label>モンスター詳細画面の写真（5MBまで）</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><div id="photoHint" class="muted" style="font-size:11px">写真を選ぶと、キャラ名と実を無料で自動読み取りします。</div><div id="ocrStatus" class="status" aria-live="polite"></div>
   <div class="formgrid"><div><label>わくわくの実の枠数</label><select id="slotCount"><option value="3">3枠</option><option value="4">4枠</option></select></div><div><label>厳選状態</label><select id="status"><option value="plan">厳選予定</option><option value="progress">厳選中</option><option value="done">厳選完了</option></select></div></div>
   <div id="fruitFields"></div>
   <div class="row between" style="margin-top:16px"><button type="button" class="danger hidden" id="deleteMonster">削除</button><button type="submit" id="saveMonsterBtn">保存する</button></div>
   <div id="monsterStatus" class="status" style="margin-top:8px"></div>
  </form>
 </dialog>
-<dialog id="photoViewer" class="wide"><div class="row between"><b>写真</b><button class="secondary" id="closePhotoViewer">閉じる</button></div><img id="largePhoto" style="display:block;width:100%;max-height:75vh;object-fit:contain;margin-top:10px;border-radius:12px"></dialog>
+<dialog id="photoViewer" style="width:min(1000px,calc(100% - 16px));background:#080d18"><div class="row between" style="margin-bottom:10px"><b>写真</b><button class="secondary" type="button" id="closePhoto">閉じる</button></div><img id="largePhoto" class="photo-view" alt="拡大写真"></dialog>
 <dialog id="settingsDialog" class="wide">
  <div class="row between"><b>接続設定</b><button class="secondary" id="closeSettings">閉じる</button></div>
  <p class="muted" style="font-size:12px">Project URLとPublishable keyを変更できます。</p>
@@ -91,8 +92,9 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
 </dialog>
 <script>
 const $=id=>document.getElementById(id);
-const CFG='monstrike-supabase-config-v1', LAST='monstrike-current-group-v1', INV='monstrike-invite-code-';
-
+const CFG='monstrike-supabase-config-v1', LAST='monstrike-current-group-v1', INVITE='monstrike-invite-code-';
+const FRUITS=['同族の絆・加撃','同族の絆・加命撃','同族の絆・加撃速','撃種の絆・加撃','撃種の絆・加命撃','撃種の絆・加撃速','戦型の絆・加撃','戦型の絆・加命撃','戦型の絆・加撃速','熱き友撃','速必殺','ケガ減り','将命削り','兵命削り','学び','荒稼ぎ','スコア稼ぎ','Sランク','スピクリ','毒がまん','一撃失心','ちび癒し','ハート強化','同族の絆・加命','撃種の絆・加命','戦型の絆・加命','同族の絆・加速','撃種の絆・加速','戦型の絆・加速'];
+const FRUIT_GRADES=['特級EL','特級L','特級M','特級','1級L','1級M','1級','2級L','2級M','2級'];
 let sb=null, groupId=localStorage.getItem(LAST)||null, members=[], monsters=[], activeMember='all', editingId=null, existingPhotoPath=null, selectedPhoto=null, channel=null, refreshTimer=null;
 const statusLabel={plan:'厳選予定',progress:'厳選中',done:'厳選完了'};
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -131,7 +133,8 @@ async function loadGroup(){
  if(g.error||m.error||r.error){const e=g.error||m.error||r.error;setStatus('groupStatus',e.message,'error');if(e.code==='PGRST116')groupId=null;return}
  if(!g.data){groupId=null;localStorage.removeItem(LAST);setConnectedPanels(true);return}
  members=m.data||[];monsters=r.data||[];
- $('groupInfo').innerHTML=`<div><b>${esc(g.data.name)}</b></div><div class="muted" style="font-size:11px">グループID：${esc(groupId.slice(0,8))}…</div>`;
+ $('groupInfo').innerHTML=`<div class="shareline"><b>${esc(g.data.name)}</b><button class="secondary" id="shareInviteBtn" type="button">招待コードを共有</button></div><div class="muted" style="font-size:11px">グループID：${esc(groupId.slice(0,8))}…</div>`;
+ $('shareInviteBtn').onclick=shareInviteCode;
  $('memberCount').textContent=members.length;$('monsterCount').textContent=monsters.length;$('doneCount').textContent=monsters.filter(x=>x.status==='done').length;
  render();setConnectedPanels(true);setStatus('groupStatus','共有データを読み込みました。','ok');setupRealtime();
 }
@@ -149,42 +152,34 @@ $('createGroupBtn').onclick=async()=>{
  setStatus('choiceStatus','グループを作成しています…');
  const {data,error}=await sb.rpc('create_monster_group',{p_name:name,p_nickname:nickname,p_code:code});
  if(error){setStatus('choiceStatus',error.message,'error');return}
- groupId=data;localStorage.setItem(LAST,groupId);localStorage.setItem(INV+groupId,code);await loadGroup();
+ groupId=data;localStorage.setItem(LAST,groupId);localStorage.setItem(INVITE+groupId,code);await loadGroup();
  setStatus('groupStatus','グループを作成しました。招待コードを友達に共有してください。','ok');
 };
 $('joinGroupBtn').onclick=async()=>{
  const nickname=$('nickname').value.trim(),code=$('inviteCode').value.trim().toUpperCase();
- if(!nickname){setStatus('choiceStatus','ニックネームを入力してください。','error');return}
- if(code.length<6){setStatus('choiceStatus','招待コードを入力するか、招待リンクから開いてください。','error');return}
+ if(!nickname||code.length<6){setStatus('choiceStatus','ニックネームと6文字以上の招待コードを入力してください。','error');return}
  setStatus('choiceStatus','グループに参加しています…');
  const {data,error}=await sb.rpc('join_monster_group',{p_code:code,p_nickname:nickname});
  if(error){setStatus('choiceStatus',error.message,'error');return}
- groupId=data;localStorage.setItem(LAST,groupId);localStorage.setItem(INV+groupId,code);history.replaceState({},'',location.pathname);await loadGroup();
+ groupId=data;localStorage.setItem(LAST,groupId);localStorage.setItem(INVITE+groupId,code);await loadGroup();
 };
-function applyInviteLink(){
- const code=new URLSearchParams(location.hash.replace(/^#/, '')).get('invite');
- if(!code)return;
- $('inviteCode').value=code;
- $('inviteCodeField').classList.add('hidden');$('inviteLinkNotice').classList.remove('hidden');
- $('joinGroupBtn').textContent='招待リンクから参加';
-}
-async function shareInviteLink(){
- let code=groupId?localStorage.getItem(INV+groupId):null;
- if(!code){code=prompt('このグループを作成したときの招待コードを入力してください（この端末で最初の1回のみ）');if(!code)return;code=code.trim().toUpperCase();if(code.length<6){alert('6文字以上の招待コードを入力してください。');return}localStorage.setItem(INV+groupId,code)}
- const url=location.origin+location.pathname+'#invite='+encodeURIComponent(code);
- const message=`モンスト仲間管理のグループに招待します。\nリンクを開いてニックネームを入力すれば参加できます。\n${url}`;
- try{if(navigator.share)await navigator.share({title:'モンスト仲間管理への招待',text:message,url});else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(message);alert('招待リンクをコピーしました。')}else prompt('招待リンクをコピーしてください',url)}catch(e){if(e.name!=='AbortError')alert('共有できませんでした。もう一度お試しください。')}
-}
-$('shareInviteBtn').onclick=shareInviteLink;
 $('changeGroupBtn').onclick=()=>{if(confirm('グループ選択画面に戻ります。登録データは削除されません。')){if(channel)sb.removeChannel(channel);channel=null;groupId=null;localStorage.removeItem(LAST);members=[];monsters=[];setConnectedPanels(true)}};
-const FRUITS=['同族の絆・加撃','同族の絆・加命撃','同族の絆・加撃速','同族の絆・加命','同族の絆・加速','撃種の絆・加撃','撃種の絆・加命撃','撃種の絆・加撃速','戦型の絆・加撃','戦型の絆・加命撃','戦型の絆・加撃速','熱き友撃','速必殺','ケガ減り','将命削り','兵命削り','学び','荒稼ぎ','スコア稼ぎ','Sランク','スピクリ','毒がまん','一撃失心','ちび癒し','ハート強化'];
-const FRUIT_GRADES=['特級EL','特級L','特級M','特級','1級L','1級M','1級','2級L','2級M','2級'];
-function parseFruit(v){const m=String(v||'').match(/^(.*?)(?:（(.*?)）|\((.*?)\))?$/);return {name:m?.[1]?.trim()||'',grade:m?.[2]||m?.[3]||''}}
 function fruitUI(slots,current=[],target=[]){
- const values=current?.length?current:target||[];
- $('fruitFields').innerHTML='<b style="display:block;margin-top:15px">わくわくの実</b>'+Array.from({length:slots},(_,i)=>{const v=parseFruit(values[i]);return `<div style="margin-top:10px"><label>枠${i+1}</label><div class="formgrid"><select data-fruit="${i}"><option value="">実を選択</option>${FRUITS.map(f=>`<option ${f===v.name?'selected':''}>${f}</option>`).join('')}</select><select data-grade="${i}"><option value="">ランクを選択</option>${FRUIT_GRADES.map(g=>`<option ${g===v.grade?'selected':''}>${g}</option>`).join('')}</select></div></div>`}).join('');
+ const saved=Array.from({length:slots},(_,i)=>current[i]||target[i]||'');
+ $('fruitFields').innerHTML='<b style="display:block;margin-top:15px">登録するわくわくの実</b><div class="muted" style="font-size:11px;margin-top:4px">各枠の実を1つずつ選択します。</div>'+Array.from({length:slots},(_,i)=>{
+  const old=saved[i]||'', match=old.match(/^(.*?)[（(](特級EL|特級L|特級M|特級|1級L|1級M|1級|2級L|2級M|2級)[）)]$/);
+  const oldType=match?match[1]:old.replace(/(?:EL|L|M)?$/,'').trim(), oldGrade=match?match[2]:(old.endsWith('EL')?'特級EL':old.endsWith('L')?'特級L':old.endsWith('M')?'特級M':'特級');
+  return `<div class="fruit-row"><b>枠${i+1}</b><label>実の種類</label><select data-fruit-type="${i}"><option value="">実を選択</option>${FRUITS.map(n=>`<option value="${esc(n)}" ${n===oldType?'selected':''}>${esc(n)}</option>`).join('')}</select><label>等級</label><select data-fruit-grade="${i}">${FRUIT_GRADES.map(n=>`<option value="${n}" ${n===oldGrade?'selected':''}>${n}</option>`).join('')}</select></div>`;
+ }).join('');
 }
-function fruitValues(slots){return Array.from({length:slots},(_,i)=>{const f=document.querySelector(`[data-fruit="${i}"]`)?.value||'',g=document.querySelector(`[data-grade="${i}"]`)?.value||'';return f?(g?`${f}（${g}）`:f):''})}
+function fruitValues(slots){return Array.from({length:slots},(_,i)=>{const type=document.querySelector(`[data-fruit-type="${i}"]`)?.value||'',grade=document.querySelector(`[data-fruit-grade="${i}"]`)?.value||'特級';return type?`${type}（${grade}）`:'';});}
+async function shareInviteCode(){
+ let code=localStorage.getItem(INVITE+groupId)||'';
+ if(!code){code=(prompt('このグループを作成したときに設定した招待コードを入力してください。')||'').trim().toUpperCase();if(code.length<6){alert('招待コードは6文字以上で入力してください。');return}localStorage.setItem(INVITE+groupId,code)}
+ const message=`モンスト管理グループ「${document.querySelector('#groupInfo b')?.textContent||''}」への招待コード：${code}\nアプリ：https://monaka0086.github.io/monst-management/`;
+ try{if(navigator.share){await navigator.share({title:'モンスト管理グループへの招待',text:message})}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(message);alert('招待情報をコピーしました。友達に貼り付けて送ってね。')}else{prompt('この内容をコピーして友達に送ってね。',message)}}catch(e){if(e.name!=='AbortError')alert('共有できませんでした。招待コードを確認してもう一度試してください。')}
+}
+
 async function photoUrl(path){
  if(!path)return null;
  const {data,error}=await sb.storage.from('monster-photos').createSignedUrl(path,3600);
@@ -199,11 +194,11 @@ async function render(){
  const list=monsters.filter(x=>(activeMember==='all'||x.owner_member_id===activeMember)&&(!q||x.name.toLocaleLowerCase().includes(q))&&(f==='all'||x.status===f));
  const cards=await Promise.all(list.map(async x=>{
   const url=await photoUrl(x.photo_path);
-  return `<article class="card"><div class="row"><img class="portrait ${url?'':'hidden'}" data-photo-view="${esc(url||'')}" src="${url||''}" alt="" style="${url?'cursor:zoom-in':''}"><div class="portrait placeholder ${url?'hidden':''}">⚡</div><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="muted" style="font-size:11px;margin-top:3px">${esc(members.find(z=>z.id===x.owner_member_id)?.nickname||'')}</div><div style="margin-top:5px"><span class="tag ${x.status}">${statusLabel[x.status]}</span> <span class="tag">${x.slot_count}枠</span></div></div><button class="secondary" data-edit="${x.id}">編集</button></div><div class="slot">${Array.from({length:x.slot_count},(_,i)=>`<div><b>枠${i+1} · 現在</b>${esc(x.current_fruits?.[i]||'未設定')}<b style="margin-top:7px">目標</b>${esc(x.target_fruits?.[i]||'未設定')}</div>`).join('')}</div></article>`;
+  return `<article class="card"><div class="row"><img class="portrait ${url?'':'hidden'}" src="${url||''}" alt="${esc(x.name)}" data-photo="${esc(url||'')}"><div class="portrait placeholder ${url?'hidden':''}">⚡</div><div style="flex:1;min-width:0"><b>${esc(x.name)}</b><div class="muted" style="font-size:11px;margin-top:3px">${esc(members.find(z=>z.id===x.owner_member_id)?.nickname||'')}</div><div style="margin-top:5px"><span class="tag ${x.status}">${statusLabel[x.status]}</span> <span class="tag">${x.slot_count}枠</span></div></div><button class="secondary" data-edit="${x.id}">編集</button></div><div class="slot">${Array.from({length:x.slot_count},(_,i)=>`<div><b>枠${i+1}</b>${esc(x.current_fruits?.[i]||x.target_fruits?.[i]||'未設定')}</div>`).join('')}</div></article>`;
  }));
  $('cards').innerHTML=cards.join('')||'<div class="empty">登録されたモンスターはいません。<br>「個体を追加」から登録できます。</div>';
  document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openMonster(b.dataset.edit));
- document.querySelectorAll('[data-photo-view]').forEach(img=>img.onclick=()=>{if(img.dataset.photoView){$('largePhoto').src=img.dataset.photoView;$('photoViewer').showModal()}});
+ document.querySelectorAll('[data-photo]').forEach(img=>img.onclick=()=>{if(img.dataset.photo){$('largePhoto').src=img.dataset.photo;$('photoViewer').showModal()}});
  const names=[...new Set(monsters.map(x=>x.name))].sort((a,b)=>a.localeCompare(b,'ja'));
  $('overview').innerHTML=names.length?`<div style="overflow:auto"><table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr><th style="text-align:left;padding:9px;border-bottom:1px solid var(--line)">モンスター</th>${members.map(m=>`<th style="padding:9px;border-bottom:1px solid var(--line)">${esc(m.nickname)}</th>`).join('')}</tr></thead><tbody>${names.map(n=>`<tr><td style="padding:9px;border-bottom:1px solid var(--line)">${esc(n)}</td>${members.map(m=>{const c=monsters.filter(x=>x.name===n&&x.owner_member_id===m.id).length;return `<td style="text-align:center;padding:9px;border-bottom:1px solid var(--line)">${c?`○ ${c}`:'—'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>`:'<div class="empty">モンスターを登録すると所持状況を比較できます。</div>';
 }
@@ -213,18 +208,55 @@ async function openMonster(id=null){
  $('owner').innerHTML=members.map(m=>`<option value="${m.id}">${esc(m.nickname)}</option>`).join('');
  $('owner').value=x?.owner_member_id||members[0]?.id||'';
  $('monsterName').value=x?.name||'';$('slotCount').value=x?.slot_count||3;$('status').value=x?.status||'plan';$('photo').value='';$('photoHint').textContent=x?.photo_path?'登録済みの写真があります。新しい写真を選ぶと差し替えます。':'写真を選択するとクラウドに保存します。';
- fruitUI(Number($('slotCount').value),x?.current_fruits,x?.target_fruits);$('deleteMonster').classList.toggle('hidden',!x);setStatus('monsterStatus','');$('monsterDialog').showModal();
+ fruitUI(Number($('slotCount').value),x?.current_fruits,x?.target_fruits);setStatus('ocrStatus','');$('deleteMonster').classList.toggle('hidden',!x);setStatus('monsterStatus','');$('monsterDialog').showModal();
 }
 $('addMonsterBtn').onclick=()=>members.length?openMonster():alert('先にメンバーが参加してください。');
 $('closeMonster').onclick=()=>$('monsterDialog').close();
-$('closePhotoViewer').onclick=()=>$('photoViewer').close();
-$('photoViewer').addEventListener('click',e=>{if(e.target===$('photoViewer'))$('photoViewer').close()});
 $('slotCount').onchange=()=>fruitUI(Number($('slotCount').value));
-$('photo').onchange=e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){alert('写真は5MB以下にしてください。');e.target.value='';return}if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)){alert('JPEG・PNG・WEBP・GIF画像を選んでください。');e.target.value='';return}selectedPhoto=file;$('photoHint').textContent='選択中：'+file.name};
+function normalizeOCR(s){return String(s||'').normalize('NFKC').replace(/[\s　・･.,，。:：]/g,'').replace(/[（）()［］\[\]]/g,'');}
+function extractOCRFruits(text){
+ const normalized=normalizeOCR(text), found=[];
+ const names=[...FRUITS].sort((a,b)=>normalizeOCR(b).length-normalizeOCR(a).length);
+ for(const name of names){
+  const key=normalizeOCR(name);let from=0;
+  while((from=normalized.indexOf(key,from))!==-1){
+   const around=normalized.slice(Math.max(0,from-5),Math.min(normalized.length,from+key.length+18));
+   const gradeMatch=around.match(/特級EL|特級L|特級M|特級|1級L|1級M|1級|2級L|2級M|2級/);
+   if(!found.some(x=>x.name===name))found.push({name,grade:gradeMatch?.[0]||'特級',index:from,hasGrade:!!gradeMatch});
+   from+=key.length;
+  }
+ }
+ return found.sort((a,b)=>a.index-b.index).slice(0,4);
+}
+function extractOCRName(text){
+ const lines=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const excluded=/HP|攻撃|スピード|わくわく|英雄の証|ラック|レベル|戦型|撃種|モンスター|モンスト|詳細|ステータス|ストライク|ショット|友情|アビリティ|進化|獣神化|特級|1級|2級/;
+ for(const line of lines.slice(0,14)){
+  const v=line.replace(/[|｜]/g,'').trim();
+  if(v.length>=2&&v.length<=20&&!excluded.test(v)&&!/^[-ー0-9０-９\s]+$/.test(v)&&!FRUITS.some(n=>normalizeOCR(v).includes(normalizeOCR(n))))return v;
+ }
+ return '';
+}
+async function readMonsterPhoto(file){
+ if(!window.Tesseract){setStatus('ocrStatus','文字認識を読み込めません。通信状態を確認してください。','error');return}
+ setStatus('ocrStatus','写真を解析しています… 初回は日本語データの読み込みに少し時間がかかります。');
+ try{
+  const result=await Tesseract.recognize(file,'jpn',{logger:m=>{if(m.status==='recognizing text')setStatus('ocrStatus',`文字を読み取り中… ${Math.round((m.progress||0)*100)}%`)}});
+  const text=result.data.text||'';const name=extractOCRName(text);const fruits=extractOCRFruits(text);
+  if(name&&!$('monsterName').value.trim())$('monsterName').value=name;
+  if(fruits.length){
+   const slots=Math.max(Number($('slotCount').value)||3,fruits.length);$('slotCount').value=String(slots);fruitUI(slots);
+   fruits.forEach((f,i)=>{const type=$(`[data-fruit-type="${i}"]`),grade=$(`[data-fruit-grade="${i}"]`);if(type)type.value=f.name;if(grade)grade.value=f.grade;});
+   const uncertain=fruits.some(f=>!f.hasGrade);
+   setStatus('ocrStatus',`読み取り完了：実を${fruits.length}個検出しました。${name?'キャラ名も入力しました。':''}${uncertain?' 等級が不明な枠は特級に仮設定しています。':''} 保存前に確認してください。`,'ok');
+  }else setStatus('ocrStatus',`文字認識は完了しましたが、実を特定できませんでした。写真の文字がはっきり見えるか確認し、実は手動で選択してください。${name?' キャラ名は入力しました。':''}`,'error');
+ }catch(err){setStatus('ocrStatus','読み取りに失敗しました。通信状態を確認するか、実を手動で選択してください。','error')}
+}
+$('photo').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){alert('写真は5MB以下にしてください。');e.target.value='';return}if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)){alert('JPEG・PNG・WEBP・GIF画像を選んでください。');e.target.value='';return}selectedPhoto=file;$('photoHint').textContent='選択中：'+file.name;await readMonsterPhoto(file)};
 $('monsterForm').onsubmit=async e=>{
  e.preventDefault();const btn=$('saveMonsterBtn');btn.disabled=true;setStatus('monsterStatus','保存しています…');
  try{
-  const slots=Number($('slotCount').value),current=fruitValues(slots),target=fruitValues(slots);
+  const slots=Number($('slotCount').value),current=fruitValues(slots),target=[...current];
   let photoPath=existingPhotoPath;
   if(selectedPhoto){
    const ext=selectedPhoto.type==='image/png'?'png':selectedPhoto.type==='image/webp'?'webp':selectedPhoto.type==='image/gif'?'gif':'jpg';
@@ -253,6 +285,8 @@ $('deleteMonster').onclick=async()=>{
  finally{$('deleteMonster').disabled=false}
 };
 $('search').oninput=render;$('filter').onchange=render;
+$('closePhoto').onclick=()=>$('photoViewer').close();
+$('photoViewer').onclick=e=>{if(e.target===$('photoViewer'))$('photoViewer').close()};
 $('settingsBtn').onclick=()=>{const c=config();$('projectUrl2').value=c.url||'';$('publishableKey2').value=c.key||'';$('settingsDialog').showModal()};
 $('closeSettings').onclick=()=>$('settingsDialog').close();
 $('saveSettingsBtn').onclick=async()=>{
@@ -261,7 +295,6 @@ $('saveSettingsBtn').onclick=async()=>{
  catch(e){setStatus('settingsStatus',e.message,'error')}
 };
 (async()=>{
- applyInviteLink();
  const c=config();
  if(c.url&&c.key){$('projectUrl').value=c.url;$('publishableKey').value=c.key;try{await connect(c.url,c.key)}catch(e){setStatus('setupStatus','接続できませんでした：'+(e.message||e),'error')}}
  else setConnectedPanels(false);
