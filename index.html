@@ -74,7 +74,7 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
  <form id="monsterForm">
   <div class="row between"><b id="dialogTitle">モンスター個体を追加</b><button class="secondary" type="button" id="closeMonster">閉じる</button></div>
   <div class="formgrid"><div><label>所持メンバー</label><select id="owner" required></select></div><div><label>モンスター名</label><input id="monsterName" required maxlength="80" placeholder="例：マサムネ"></div></div>
-  <label>モンスター詳細画面の写真（5MBまで）</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><div id="photoHint" class="muted" style="font-size:11px">写真を選ぶと、キャラ名と実を無料で自動読み取りします。</div><div id="ocrStatus" class="status" aria-live="polite"></div>
+  <label>モンスター詳細画面の写真（5MBまで）</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><div id="photoHint" class="muted" style="font-size:11px">写真を選ぶと、上部のキャラ名と下部の実を拡大して無料で自動読み取りします。</div><div id="ocrStatus" class="status" aria-live="polite"></div>
   <div class="formgrid"><div><label>わくわくの実の枠数</label><select id="slotCount"><option value="3">3枠</option><option value="4">4枠</option></select></div><div><label>厳選状態</label><select id="status"><option value="plan">厳選予定</option><option value="progress">厳選中</option><option value="done">厳選完了</option></select></div></div>
   <div id="fruitFields"></div>
   <div class="row between" style="margin-top:16px"><button type="button" class="danger hidden" id="deleteMonster">削除</button><button type="submit" id="saveMonsterBtn">保存する</button></div>
@@ -213,44 +213,74 @@ async function openMonster(id=null){
 $('addMonsterBtn').onclick=()=>members.length?openMonster():alert('先にメンバーが参加してください。');
 $('closeMonster').onclick=()=>$('monsterDialog').close();
 $('slotCount').onchange=()=>fruitUI(Number($('slotCount').value));
-function normalizeOCR(s){return String(s||'').normalize('NFKC').replace(/[\s　・･.,，。:：]/g,'').replace(/[（）()［］\[\]]/g,'');}
+function normalizeOCR(s){return String(s||'').normalize('NFKC').replace(/[\s　・･.,，。:：]/g,'').replace(/[（）()［］\[\]]/g,'').replace(/[の力]/g,'');}
 function extractOCRFruits(text){
  const normalized=normalizeOCR(text), found=[];
  const names=[...FRUITS].sort((a,b)=>normalizeOCR(b).length-normalizeOCR(a).length);
  for(const name of names){
   const key=normalizeOCR(name);let from=0;
-  while((from=normalized.indexOf(key,from))!==-1){
-   const around=normalized.slice(Math.max(0,from-5),Math.min(normalized.length,from+key.length+18));
-   const gradeMatch=around.match(/特級EL|特級L|特級M|特級|1級L|1級M|1級|2級L|2級M|2級/);
-   if(!found.some(x=>x.name===name))found.push({name,grade:gradeMatch?.[0]||'特級',index:from,hasGrade:!!gradeMatch});
+  while(key.length>=2&&(from=normalized.indexOf(key,from))!==-1){
+   const around=normalized.slice(Math.max(0,from-4),Math.min(normalized.length,from+key.length+24));
+   const gradeMatch=around.match(/特級\s*EL|特級\s*L|特級\s*M|特級|1級\s*L|1級\s*M|1級|2級\s*L|2級\s*M|2級/);
+   if(!found.some(x=>x.name===name))found.push({name,grade:gradeMatch?.[0]?.replace(/\s/g,'')||'特級',index:from,hasGrade:!!gradeMatch});
    from+=key.length;
   }
  }
  return found.sort((a,b)=>a.index-b.index).slice(0,4);
 }
 function extractOCRName(text){
- const lines=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- const excluded=/HP|攻撃|スピード|わくわく|英雄の証|ラック|レベル|戦型|撃種|モンスター|モンスト|詳細|ステータス|ストライク|ショット|友情|アビリティ|進化|獣神化|特級|1級|2級/;
- for(const line of lines.slice(0,14)){
-  const v=line.replace(/[|｜]/g,'').trim();
-  if(v.length>=2&&v.length<=20&&!excluded.test(v)&&!/^[-ー0-9０-９\s]+$/.test(v)&&!FRUITS.some(n=>normalizeOCR(v).includes(normalizeOCR(n))))return v;
+ const excluded=/HP|攻撃|スピード|わくわく|英雄の証|ラック|レベル|戦型|撃種|モンスター|モンスト|詳細|ステータス|ストライク|ショット|友情|アビリティ|進化|獣神化|特級|1級|2級|使用回数/;
+ const lines=String(text||'').split(/\r?\n/).map(x=>x.replace(/[|｜]/g,'').trim()).filter(Boolean);
+ const candidates=lines.filter(v=>v.length>=4&&v.length<=40&&!excluded.test(v)&&!/^No\.?\s*\d+/i.test(v)&&!/[★☆]{2,}/.test(v)&&/[ぁ-んァ-ヶ一-龠]/.test(v)&&!/^[-ー0-9０-９\s]+$/.test(v));
+ candidates.sort((a,b)=>b.length-a.length);
+ return candidates[0]||'';
+}
+async function makeOCRCrop(file,region,scale=3){
+ const bitmap=await createImageBitmap(file);
+ const sx=Math.round(bitmap.width*region.x),sy=Math.round(bitmap.height*region.y);
+ const sw=Math.max(1,Math.round(bitmap.width*region.w)),sh=Math.max(1,Math.round(bitmap.height*region.h));
+ const canvas=document.createElement('canvas');canvas.width=sw*scale;canvas.height=sh*scale;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(bitmap,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
+ bitmap.close?.();
+ const img=ctx.getImageData(0,0,canvas.width,canvas.height),d=img.data;
+ for(let i=0;i<d.length;i+=4){
+  const gray=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+  const contrast=Math.max(0,Math.min(255,(gray-105)*1.55+128));
+  d[i]=d[i+1]=d[i+2]=contrast;
  }
- return '';
+ ctx.putImageData(img,0,0);
+ return canvas;
+}
+async function recognizeCrop(canvas,psm,logger){
+ const result=await Tesseract.recognize(canvas,'jpn+eng',{
+  logger,
+  langPath:'https://tessdata.projectnaptha.com/4.0.0',
+  tessedit_pageseg_mode:psm,
+  preserve_interword_spaces:'1'
+ });
+ return result.data.text||'';
 }
 async function readMonsterPhoto(file){
  if(!window.Tesseract){setStatus('ocrStatus','文字認識を読み込めません。通信状態を確認してください。','error');return}
- setStatus('ocrStatus','写真を解析しています… 初回は日本語データの読み込みに少し時間がかかります。');
+ setStatus('ocrStatus','画像を文字部分ごとに拡大して解析しています… 初回は日本語データの読み込みに時間がかかります。');
  try{
-  const result=await Tesseract.recognize(file,'jpn',{logger:m=>{if(m.status==='recognizing text')setStatus('ocrStatus',`文字を読み取り中… ${Math.round((m.progress||0)*100)}%`)}});
-  const text=result.data.text||'';const name=extractOCRName(text);const fruits=extractOCRFruits(text);
-  if(name&&!$('monsterName').value.trim())$('monsterName').value=name;
+  const nameCrop=await makeOCRCrop(file,{x:0.14,y:0.005,w:0.72,h:0.075},4);
+  const fruitCrop=await makeOCRCrop(file,{x:0.035,y:0.505,w:0.94,h:0.225},3);
+  const logger=m=>{if(m.status==='recognizing text')setStatus('ocrStatus',`文字を読み取り中… ${Math.round((m.progress||0)*100)}%`)};
+  const nameText=await recognizeCrop(nameCrop,7,logger);
+  const fruitText=await recognizeCrop(fruitCrop,6,logger);
+  const name=extractOCRName(nameText);
+  const fruits=extractOCRFruits(fruitText);
+  if(name)$('monsterName').value=name;
   if(fruits.length){
-   const slots=Math.max(Number($('slotCount').value)||3,fruits.length);$('slotCount').value=String(slots);fruitUI(slots);
+   const slots=Math.max(Number($('slotCount').value)||3,Math.min(4,fruits.length));$('slotCount').value=String(slots);fruitUI(slots);
    fruits.forEach((f,i)=>{const type=$(`[data-fruit-type="${i}"]`),grade=$(`[data-fruit-grade="${i}"]`);if(type)type.value=f.name;if(grade)grade.value=f.grade;});
    const uncertain=fruits.some(f=>!f.hasGrade);
-   setStatus('ocrStatus',`読み取り完了：実を${fruits.length}個検出しました。${name?'キャラ名も入力しました。':''}${uncertain?' 等級が不明な枠は特級に仮設定しています。':''} 保存前に確認してください。`,'ok');
-  }else setStatus('ocrStatus',`文字認識は完了しましたが、実を特定できませんでした。写真の文字がはっきり見えるか確認し、実は手動で選択してください。${name?' キャラ名は入力しました。':''}`,'error');
- }catch(err){setStatus('ocrStatus','読み取りに失敗しました。通信状態を確認するか、実を手動で選択してください。','error')}
+   setStatus('ocrStatus',`読み取り完了：実を${fruits.length}個検出しました。${name?'キャラ名も入力しました。':'キャラ名は手動で確認してください。'}${uncertain?' 等級が不明な枠は特級に仮設定しています。':''} 保存前に確認してください。`,'ok');
+  }else setStatus('ocrStatus',`画像の文字認識は完了しましたが、実を特定できませんでした。写真の表示範囲を確認し、実は手動で選択してください。${name?' キャラ名は入力しました。':''}`,'error');
+ }catch(err){console.error(err);setStatus('ocrStatus','読み取りに失敗しました。通信状態を確認するか、実を手動で選択してください。','error')}
 }
 $('photo').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>5*1024*1024){alert('写真は5MB以下にしてください。');e.target.value='';return}if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)){alert('JPEG・PNG・WEBP・GIF画像を選んでください。');e.target.value='';return}selectedPhoto=file;$('photoHint').textContent='選択中：'+file.name;await readMonsterPhoto(file)};
 $('monsterForm').onsubmit=async e=>{
