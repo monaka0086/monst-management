@@ -74,7 +74,7 @@ dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);c
  <form id="monsterForm">
   <div class="row between"><b id="dialogTitle">モンスター個体を追加</b><button class="secondary" type="button" id="closeMonster">閉じる</button></div>
   <div class="formgrid"><div><label>所持メンバー</label><select id="owner" required></select></div><div><label>モンスター名</label><input id="monsterName" required maxlength="80" placeholder="例：マサムネ"></div></div>
-  <label>モンスター詳細画面の写真（5MBまで）</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><div id="photoHint" class="muted" style="font-size:11px">写真を選ぶと、上部のキャラ名と下部の実を拡大して無料で自動読み取りします。</div><div id="ocrStatus" class="status" aria-live="polite"></div>
+  <label>モンスター詳細画面の写真（5MBまで）</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif"><div id="photoHint" class="muted" style="font-size:11px">写真を選ぶと、上部のキャラ名と下部の実を拡大して無料で自動読み取りします。</div><div id="ocrStatus" class="status" aria-live="polite"></div><details id="ocrDebug" class="muted" style="font-size:11px;margin-top:6px"><summary>読み取り文字を確認</summary><pre id="ocrDebugText" style="white-space:pre-wrap;overflow-wrap:anywhere;color:#dce5ff"></pre></details>
   <div class="formgrid"><div><label>わくわくの実の枠数</label><select id="slotCount"><option value="3">3枠</option><option value="4">4枠</option></select></div><div><label>厳選状態</label><select id="status"><option value="plan">厳選予定</option><option value="progress">厳選中</option><option value="done">厳選完了</option></select></div></div>
   <div id="fruitFields"></div>
   <div class="row between" style="margin-top:16px"><button type="button" class="danger hidden" id="deleteMonster">削除</button><button type="submit" id="saveMonsterBtn">保存する</button></div>
@@ -233,9 +233,9 @@ function extractOCRName(text){
  const lines=String(text||'').split(/\r?\n/).map(x=>x.replace(/[|｜]/g,'').trim()).filter(Boolean);
  const candidates=lines.filter(v=>v.length>=4&&v.length<=40&&!excluded.test(v)&&!/^No\.?\s*\d+/i.test(v)&&!/[★☆]{2,}/.test(v)&&/[ぁ-んァ-ヶ一-龠]/.test(v)&&!/^[-ー0-9０-９\s]+$/.test(v));
  candidates.sort((a,b)=>b.length-a.length);
- return candidates[0]||'';
+ return candidates[0] ? candidates[0].replace(/[\\s　]+/g,'').replace(/[|｜]/g,'') : '';
 }
-async function makeOCRCrop(file,region,scale=3){
+async function makeOCRCrop(file,region,scale=3,enhance=true){
  const bitmap=await createImageBitmap(file);
  const sx=Math.round(bitmap.width*region.x),sy=Math.round(bitmap.height*region.y);
  const sw=Math.max(1,Math.round(bitmap.width*region.w)),sh=Math.max(1,Math.round(bitmap.height*region.h));
@@ -245,11 +245,11 @@ async function makeOCRCrop(file,region,scale=3){
  ctx.drawImage(bitmap,sx,sy,sw,sh,0,0,canvas.width,canvas.height);
  bitmap.close?.();
  const img=ctx.getImageData(0,0,canvas.width,canvas.height),d=img.data;
- for(let i=0;i<d.length;i+=4){
+ if(enhance){for(let i=0;i<d.length;i+=4){
   const gray=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
-  const contrast=Math.max(0,Math.min(255,(gray-105)*1.55+128));
+  const contrast=Math.max(0,Math.min(255,(gray-92)*1.7+128));
   d[i]=d[i+1]=d[i+2]=contrast;
- }
+ }}
  ctx.putImageData(img,0,0);
  return canvas;
 }
@@ -267,10 +267,15 @@ async function readMonsterPhoto(file){
  setStatus('ocrStatus','画像を文字部分ごとに拡大して解析しています… 初回は日本語データの読み込みに時間がかかります。');
  try{
   const nameCrop=await makeOCRCrop(file,{x:0.14,y:0.005,w:0.72,h:0.075},4);
-  const fruitCrop=await makeOCRCrop(file,{x:0.035,y:0.505,w:0.94,h:0.225},3);
+  const fruitCrop=await makeOCRCrop(file,{x:0.025,y:0.515,w:0.95,h:0.235},4,true);
+  const fruitColorCrop=await makeOCRCrop(file,{x:0.025,y:0.515,w:0.95,h:0.235},4,false);
   const logger=m=>{if(m.status==='recognizing text')setStatus('ocrStatus',`文字を読み取り中… ${Math.round((m.progress||0)*100)}%`)};
   const nameText=await recognizeCrop(nameCrop,7,logger);
-  const fruitText=await recognizeCrop(fruitCrop,6,logger);
+  const fruitTextA=await recognizeCrop(fruitCrop,6,logger);
+  const fruitTextB=await recognizeCrop(fruitColorCrop,11,logger);
+  const fruitText=fruitTextA+'\\n'+fruitTextB;
+  $('ocrDebugText').textContent='【拡大・補正】\\n'+fruitTextA+'\\n\\n【カラー】\\n'+fruitTextB;
+  $('ocrDebug').open=fruits.length<2;
   const name=extractOCRName(nameText);
   const fruits=extractOCRFruits(fruitText);
   if(name)$('monsterName').value=name;
